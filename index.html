@@ -16,10 +16,11 @@ header p{margin:0;opacity:.85}
 main{max-width:900px;margin:-18px auto 0;padding:0 16px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
 .card{background:var(--card);border-radius:20px;padding:24px;text-align:center;box-shadow:0 6px 24px rgb(8 41 112 / .12)}
 .name{font-size:28px;font-weight:700;margin:0}
-.slot{margin:18px 0;height:110px;border-radius:16px;background:var(--bg);border:3px solid var(--navy);display:grid;place-items:center;font-size:clamp(30px,7vw,42px);font-weight:700;color:var(--navy)}
+.slot{margin:18px 0;min-height:110px;padding:12px;border-radius:16px;background:var(--bg);border:3px solid var(--navy);display:grid;place-items:center;font-size:clamp(30px,7vw,42px);font-weight:700;color:var(--navy)}
 :root[data-theme=dark] .slot{color:#8fb0ff;border-color:#8fb0ff}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .slot{color:#8fb0ff;border-color:#8fb0ff}}
-.slot.done{background:var(--red);border-color:var(--red);color:#fff!important}
+.slot span{display:block;line-height:1.3}
+.slot.done{font-size:clamp(26px,6vw,34px);background:var(--red);border-color:var(--red);color:#fff!important}
 .slot.wait{color:var(--mute);font-size:20px;font-weight:400}
 button{font:inherit;font-weight:600;min-height:52px;width:100%;border:0;border-radius:14px;background:var(--red);color:#fff;font-size:18px;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
@@ -33,7 +34,7 @@ button:focus-visible{outline:3px solid var(--navy);outline-offset:3px}
 <body>
 <header>
 <h1>สุ่มสาขา</h1>
-<p>น้ำกับอีฟ เปิดลิงก์นี้แล้วกดปุ่มของตัวเอง ได้สาขาไม่ซ้ำกัน</p>
+<p>น้ำกับอีฟ เปิดลิงก์นี้แล้วกดปุ่มของตัวเอง กดครั้งเดียวได้ 3 สาขา ไม่ซ้ำกัน</p>
 </header>
 <main id="m"></main>
 <script>
@@ -46,14 +47,14 @@ const m=document.getElementById('m');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let res={},busy=false,ready=false,note='กำลังโหลดผล...';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const ok=v=>BR.includes(v)?v:null;
+const ok=v=>Array.isArray(v)&&v.length&&v.every(x=>BR.includes(x))?v:null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rpc=(fn,body)=>fetch(API+fn,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(r=>{if(!r.ok)throw r.status;return r.json()});
 const when=t=>t?new Date(t).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.':'';
 function render(){
   if(busy)return;
   m.innerHTML=PP.map(p=>{const r=res[p.k];return `<section class="card"><p class="name">${p.n}</p>
-  <div class="slot ${r?'done':'wait'}" id="s-${p.k}">${r?esc(r.b):'ยังไม่ได้สุ่ม'}</div>
+  <div class="slot ${r?'done':'wait'}" id="s-${p.k}">${r?r.b.map(x=>`<span>${esc(x)}</span>`).join(''):'ยังไม่ได้สุ่ม'}</div>
   <button id="b-${p.k}" ${r||!ready?'disabled':''}>${r?'สุ่มแล้ว '+esc(when(r.t)):'กดสุ่มสาขา'}</button></section>`}).join('')+
   `<div class="foot"><p>${esc(note)}</p><p>สาขาที่สุ่ม: ${BR.join(' · ')}</p></div>`;
   PP.forEach(p=>document.getElementById('b-'+p.k).onclick=()=>spin(p.k));
@@ -62,7 +63,7 @@ async function load(){
   if(busy)return;
   try{
     const rows=await rpc('branch_draw_get');
-    const r={};for(const x of rows)if(ok(x.branch)&&PP.some(p=>p.k===x.person))r[x.person]={b:x.branch,t:x.drawn_at};
+    const r={};for(const x of rows)if(ok(x.branches)&&PP.some(p=>p.k===x.person))r[x.person]={b:x.branches,t:x.drawn_at};
     res=r;ready=true;note='ผลสุ่มเห็นตรงกันทุกเครื่อง';
   }catch(e){note='โหลดผลไม่ได้ เช็กอินเทอร์เน็ต'}
   render();
@@ -81,10 +82,11 @@ async function spin(k){
   await sleep(reduce?0:1200);
   stop=true;
   if(pick&&!reduce){
-    // หมุนช้าลงแล้วหยุดที่ผลจริงพอดี ไม่โชว์ชื่ออื่นหลังจากนั้น
-    const end=BR.indexOf(pick);let i=n%BR.length;const steps=((end-i+BR.length)%BR.length)+BR.length;
-    for(let j=0;j<=steps;j++){s.textContent=BR[(i+j)%BR.length];await sleep(70+j*j*2.2)}
-    s.className='slot done';await sleep(500);
+    // หมุนช้าลงแล้วหยุด จากนั้นเผยผลทีละสาขา
+    for(let j=0;j<10;j++){s.textContent=BR[n++%BR.length];await sleep(70+j*j*3)}
+    s.className='slot done';s.textContent='';
+    for(const x of pick){const e=document.createElement('span');e.textContent=x;s.append(e);await sleep(350)}
+    await sleep(400);
   }
   if(pick)res[k]={b:pick,t:new Date().toISOString()};else note='สุ่มไม่สำเร็จ ลองกดใหม่อีกครั้ง';
   busy=false;render();
