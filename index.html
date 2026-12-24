@@ -80,7 +80,12 @@ async function spin(k){
   try{pick=ok(await rpc('branch_draw_pick',{p:k}))}catch(e){}
   await sleep(reduce?0:1200);
   stop=true;
-  if(pick&&!reduce){for(let d=80;d<320;d*=1.35){s.textContent=BR[n++%BR.length];await sleep(d)}}
+  if(pick&&!reduce){
+    // หมุนช้าลงแล้วหยุดที่ผลจริงพอดี ไม่โชว์ชื่ออื่นหลังจากนั้น
+    const end=BR.indexOf(pick);let i=n%BR.length;const steps=((end-i+BR.length)%BR.length)+BR.length;
+    for(let j=0;j<=steps;j++){s.textContent=BR[(i+j)%BR.length];await sleep(70+j*j*2.2)}
+    s.className='slot done';await sleep(500);
+  }
   if(pick)res[k]={b:pick,t:new Date().toISOString()};else note='สุ่มไม่สำเร็จ ลองกดใหม่อีกครั้ง';
   busy=false;render();
 }
