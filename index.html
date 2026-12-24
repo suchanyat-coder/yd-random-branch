@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>สุ่มสาขา น้ำ อีฟ</title>
+<meta name="robots" content="noindex"><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1430);--ink:light-dark(#0b1430,#f2f5ff);--navy:#082970;--red:#D72E26;--card:light-dark(#f3f6fc,#13204a);--mute:light-dark(#5a6687,#a9b5d6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Prompt,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--navy);color:#fff;padding:28px 16px 34px;text-align:center}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 6px}
+header p{margin:0;opacity:.85}
+main{max-width:900px;margin:-18px auto 0;padding:0 16px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+.card{background:var(--card);border-radius:20px;padding:24px;text-align:center;box-shadow:0 6px 24px rgb(8 41 112 / .12)}
+.name{font-size:28px;font-weight:700;margin:0}
+.slot{margin:18px 0;height:110px;border-radius:16px;background:var(--bg);border:3px solid var(--navy);display:grid;place-items:center;font-size:clamp(30px,7vw,42px);font-weight:700;color:var(--navy)}
+:root[data-theme=dark] .slot{color:#8fb0ff;border-color:#8fb0ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .slot{color:#8fb0ff;border-color:#8fb0ff}}
+.slot.done{background:var(--red);border-color:var(--red);color:#fff!important}
+.slot.wait{color:var(--mute);font-size:20px;font-weight:400}
+button{font:inherit;font-weight:600;min-height:52px;width:100%;border:0;border-radius:14px;background:var(--red);color:#fff;font-size:18px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--navy);outline-offset:3px}
+.foot{grid-column:1/-1;text-align:center}
+#reset{width:auto;padding:0 28px;background:transparent;color:var(--ink);border:2px solid var(--mute)}
+.foot p{color:var(--mute);font-size:14px;margin:10px 0 0}
+@media(prefers-reduced-motion:reduce){.slot{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>สุ่มสาขา</h1>
+<p>น้ำกับอีฟ เปิดลิงก์นี้แล้วกดปุ่มของตัวเอง ได้สาขาไม่ซ้ำกัน</p>
+</header>
+<main id="m"></main>
+<script>
+{
+const BR=['สระแก้ว','กบินทร์','ปราจีนบุรี','อุดมสุข','นครนายก','วังน้ำเย็น'];
+const PP=[{k:'nam',n:'น้ำ'},{k:'eve',n:'อีฟ'}];
+const API='https://puwvmxlcoockvhglgzsb.supabase.co/rest/v1/rpc/';
+const KEY='sb_publishable_X4qG25Vro5T2XOv-2-EiMw_hs6R3NZg';
+const m=document.getElementById('m');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let res={},busy=false,ready=false,note='กำลังโหลดผล...';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ok=v=>BR.includes(v)?v:null;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rpc=(fn,body)=>fetch(API+fn,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(r=>{if(!r.ok)throw r.status;return r.json()});
+const when=t=>t?new Date(t).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.':'';
+function render(){
+  if(busy)return;
+  m.innerHTML=PP.map(p=>{const r=res[p.k];return `<section class="card"><p class="name">${p.n}</p>
+  <div class="slot ${r?'done':'wait'}" id="s-${p.k}">${r?esc(r.b):'ยังไม่ได้สุ่ม'}</div>
+  <button id="b-${p.k}" ${r||!ready?'disabled':''}>${r?'สุ่มแล้ว '+esc(when(r.t)):'กดสุ่มสาขา'}</button></section>`}).join('')+
+  `<div class="foot"><p>${esc(note)}</p><p>สาขาที่สุ่ม: ${BR.join(' · ')}</p></div>`;
+  PP.forEach(p=>document.getElementById('b-'+p.k).onclick=()=>spin(p.k));
+}
+async function load(){
+  if(busy)return;
+  try{
+    const rows=await rpc('branch_draw_get');
+    const r={};for(const x of rows)if(ok(x.branch)&&PP.some(p=>p.k===x.person))r[x.person]={b:x.branch,t:x.drawn_at};
+    res=r;ready=true;note='ผลสุ่มเห็นตรงกันทุกเครื่อง';
+  }catch(e){note='โหลดผลไม่ได้ เช็กอินเทอร์เน็ต'}
+  render();
+}
+async function spin(k){
+  if(busy)return;
+  busy=true;
+  document.querySelectorAll('button').forEach(x=>x.disabled=true);
+  const s=document.getElementById('s-'+k);
+  s.className='slot';
+  let n=0,stop=false;
+  const tick=()=>{if(stop)return;s.textContent=BR[n++%BR.length];setTimeout(tick,60)};
+  if(!reduce)tick();
+  let pick=null;
+  try{pick=ok(await rpc('branch_draw_pick',{p:k}))}catch(e){}
+  await sleep(reduce?0:1200);
+  stop=true;
+  if(pick&&!reduce){for(let d=80;d<320;d*=1.35){s.textContent=BR[n++%BR.length];await sleep(d)}}
+  if(pick)res[k]={b:pick,t:new Date().toISOString()};else note='สุ่มไม่สำเร็จ ลองกดใหม่อีกครั้ง';
+  busy=false;render();
+}
+render();load();setInterval(load,4000);
+}
+</script>
+</body>
+</html>
